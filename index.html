@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Календар заробітку</title>
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Заробіток">
+
+<style>
+
+body{
+    margin:0;
+    background:#0f172a;
+    color:white;
+    font-family:-apple-system,BlinkMacSystemFont,sans-serif;
+    padding:12px;
+    padding-top: env(safe-area-inset-top, 12px); /* Захист від "чубчика" чи вирізу iPhone */
+}
+
+h1{
+    text-align:center;
+    font-size:26px;
+    margin-bottom:15px;
+}
+
+.months{
+    display:flex;
+    overflow-x:auto;
+    gap:8px;
+    margin-bottom:15px;
+    padding-bottom:5px;
+    -webkit-overflow-scrolling: touch;
+}
+
+.months::-webkit-scrollbar {
+    display: none; /* Ховаємо смугу прокрутки місяців */
+}
+
+.month{
+    border:none;
+    border-radius:14px;
+    padding:12px 16px;
+    background:#1e293b;
+    color:white;
+    font-size:15px;
+    white-space:nowrap;
+}
+
+.active{
+    background:#22c55e;
+    color:black;
+    font-weight:bold;
+}
+
+.calendar{
+    display:grid;
+    grid-template-columns:repeat(7,1fr);
+    gap:8px;
+}
+
+.day{
+    background:#1e293b;
+    border-radius:14px;
+    padding:8px;
+    min-height:120px;
+}
+
+.day-number{
+    font-weight:bold;
+    margin-bottom:8px;
+    color:#22c55e;
+}
+
+input{
+    width:100%;
+    margin-bottom:6px;
+    border:none;
+    border-radius:8px;
+    padding:7px;
+    box-sizing:border-box;
+    font-size:13px;
+    text-align:center;
+    background:#334155;
+    color:white;
+}
+
+input::placeholder {
+    color: #94a3b8;
+}
+
+.small{
+    font-size:11px;
+    color:#94a3b8;
+    text-align:center;
+}
+
+.summary{
+    margin-top:20px;
+    background:#1e293b;
+    border-radius:16px;
+    padding:16px;
+    margin-bottom: env(safe-area-inset-bottom, 20px); /* Захист від нижньої смуги Home на iPhone */
+}
+
+.summary p{
+    margin:8px 0;
+    font-size:18px;
+}
+
+.total{
+    color:#22c55e;
+    font-weight:bold;
+}
+
+@media(max-width:700px){
+    .calendar{
+        grid-template-columns:repeat(2,1fr);
+    }
+    .day{
+        min-height:140px;
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>💰 Календар заробітку</h1>
+
+<div class="months" id="months"></div>
+
+<div class="calendar" id="calendar"></div>
+
+<div class="summary">
+    <p>🕒 Години: <span id="hours">0</span></p>
+    <p>💵 Виробіток: <span id="work">0 грн</span></p>
+    <p class="total">📈 Разом: <span id="total">0 грн</span></p>
+</div>
+
+<script>
+
+const RATE = 125;
+
+const months = [
+"Січень","Лютий","Березень","Квітень",
+"Травень","Червень","Липень","Серпень",
+"Вересень","Жовтень","Листопад","Грудень"
+];
+
+const monthDays = [31,28,31,30,31,30,31,31,30,31,30,31];
+
+let currentMonth = new Date().getMonth();
+
+const monthsDiv = document.getElementById("months");
+const calendar = document.getElementById("calendar");
+
+function storageKey(){
+    return "earn_calendar_" + currentMonth;
+}
+
+function renderMonths(){
+    monthsDiv.innerHTML = "";
+    months.forEach((m,index)=>{
+        const btn = document.createElement("button");
+        btn.className = "month";
+        btn.innerText = m;
+
+        if(index === currentMonth){
+            btn.classList.add("active");
+        }
+
+        btn.onclick = ()=>{
+            currentMonth = index;
+            renderMonths();
+            renderCalendar();
+        };
+        monthsDiv.appendChild(btn);
+    });
+}
+
+function renderCalendar(){
+    calendar.innerHTML = "";
+    const saved = JSON.parse(localStorage.getItem(storageKey()) || "{}");
+
+    // Перевірка на високосний рік для Лютого
+    let daysInMonth = monthDays[currentMonth];
+    if(currentMonth === 1) { 
+        const currentYear = new Date().getFullYear();
+        if((currentYear % 4 === 0 && currentYear % 100 !== 0) || currentYear % 400 === 0) {
+            daysInMonth = 29;
+        }
+    }
+
+    for(let day=1; day<=daysInMonth; day++){
+        const work = saved[day]?.work || "";
+        const hours = saved[day]?.hours || "";
+        const box = document.createElement("div");
+        box.className = "day";
+
+        box.innerHTML = `
+            <div class="day-number">${day}</div>
+            <input type="number" class="hours" value="${hours}" placeholder="Години" inputmode="decimal">
+            <input type="number" class="work" value="${work}" placeholder="Виробіток" inputmode="numeric">
+            <div class="small">Ставка 125 грн/год</div>
+        `;
+        calendar.appendChild(box);
+    }
+
+    document.querySelectorAll("input").forEach(input=>{
+        input.addEventListener("input", ()=>{
+            saveData();
+            calculate();
+        });
+    });
+
+    calculate();
+}
+
+function saveData(){
+    const data = {};
+    document.querySelectorAll(".day").forEach((day,index)=>{
+        data[index+1] = {
+            hours: parseFloat(day.querySelector(".hours").value) || 0,
+            work: parseFloat(day.querySelector(".work").value) || 0
+        };
+    });
+    localStorage.setItem(storageKey(), JSON.stringify(data));
+}
+
+function calculate(){
+    let totalHours = 0;
+    let totalWork = 0;
+    let totalMoney = 0;
+
+    document.querySelectorAll(".day").forEach(day=>{
+        const hours = parseFloat(day.querySelector(".hours").value) || 0;
+        const work = parseFloat(day.querySelector(".work").value) || 0;
+        totalHours += hours;
+        totalWork += work;
+        totalMoney += work + (hours * RATE);
+    });
+
+    document.getElementById("hours").innerText = totalHours.toFixed(1);
+    document.getElementById("work").innerText = totalWork.toFixed(0) + " грн";
+    document.getElementById("total").innerText = totalMoney.toFixed(0) + " грн";
+}
+
+renderMonths();
+renderCalendar();
+
+</script>
+
+</body>
+</html>
